@@ -1106,12 +1106,6 @@ function renderSyncStatus(){
  let detail=loading||failed?fresh:minutes>=60?(ru?'Данные обновляются с задержкой.':'Data refresh is delayed.'):(missingSections||(snapshot.errors||[]).length>0)?(ru?'Некоторые разделы пока не проиндексированы.':'Some sections have not been indexed yet.'):(ru?'Автопроверка каждые 5 минут':'Checks every 5 minutes');
  if(failed) detail+=' · '+(ru?'Показана сохранённая копия. Повторим проверку автоматически.':'Showing the saved copy. We will retry automatically.');
  if(syncState.checkedAt&&!loading&&!failed) detail+=' · '+(ru?'Проверено в ':'Checked at ')+new Date(syncState.checkedAt).toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'});
- const labels=ru?{holders:"Холдеры",trades:"Операции / график",burns:"Сжигания",pools:"Пулы",domains:"Домены"}:{holders:"Holders",trades:"Trades / chart",burns:"Burns",pools:"Pools",domains:"Domains"};
- $('sectionStatusTitle').textContent=ru?'Актуальность разделов':'Section freshness';
- $('sectionStatusRows').replaceChildren(...Object.entries(labels).map(([key,label])=>{
-   const part=snapshot[key],unavailable=(snapshot.errors||[]).includes(key);
-   return el('p',label+': '+(part?.asOf?stamp(part.asOf):(ru?'нет данных':'unavailable'))+(unavailable?(ru?' (ошибка обновления)':' (refresh failed)'):''));
- }));
  $('syncDetail').textContent=detail;
  $('syncStatus').title=asOf?stamp(asOf):'';
  $('refreshData').textContent=loading?(ru?'Загрузка…':'Loading…'):(ru?'Обновить':'Refresh');
