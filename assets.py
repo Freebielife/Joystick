@@ -3,6 +3,7 @@ import json
 import re
 import time
 from decimal import Decimal
+from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -16,18 +17,34 @@ BURN_NOTIFICATION = "0x7bdd97de"
 DECIMALS = 9
 HOLDER_LIMIT = 100
 _next_request = {}
+MAX_RETRY_WAIT = 60
+
+
+def retry_delay(error, attempt):
+    delay = min(MAX_RETRY_WAIT, 8 * 2 ** attempt)
+    raw = error.headers.get("Retry-After") if error.headers else None
+    if raw:
+        try:
+            delay = max(delay, float(raw))
+        except ValueError:
+            try:
+                delay = max(delay, parsedate_to_datetime(raw).timestamp() - time.time())
+            except (ValueError, TypeError, OverflowError):
+                pass
+    return delay
 
 
 def pace(api):
     # Conservative keyless limit from https://docs.tonapi.io/tonapi.
     # Other docs list 1 RPS; use the stricter published 1 request / 4 seconds.
-    if api != API:
-        return
     now = time.monotonic()
     delay = _next_request.get(api, now) - now
+    if delay > MAX_RETRY_WAIT:
+        raise HTTPError(api, 429, "Server cooldown exceeds this refresh budget", None, None)
     if delay > 0:
         time.sleep(delay)
-    _next_request[api] = time.monotonic() + 4.2
+    if api == API:
+        _next_request[api] = time.monotonic() + 4.2
 
 
 def fetch(path, attempts=3, *, api=API):
@@ -40,6 +57,13 @@ def fetch(path, attempts=3, *, api=API):
         except (HTTPError, URLError, TimeoutError, ConnectionError) as error:
             if isinstance(error, HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
                 raise
+            if isinstance(error, HTTPError) and error.code == 429:
+                delay = retry_delay(error, attempt)
+                _next_request[api] = max(_next_request.get(api, 0), time.monotonic() + delay)
+                if attempt + 1 == attempts or delay > MAX_RETRY_WAIT:
+                    raise
+                print(f"API rate limited; retrying after {delay:.1f}s", flush=True)
+                continue
             if attempt + 1 == attempts:
                 raise
             time.sleep(2 ** (attempt + 1))

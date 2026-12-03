@@ -72,5 +72,7 @@ jobs:
       - name: Publish verified snapshot
         run: python3 scripts/publish_snapshot.py
       - name: Report partial collection
-        if: steps.collect.outcome == 'failure'
-        run: exit 1
+        if: always() && steps.collect.outcome != 'skipped'
+        run: |
+          if [ "${{ steps.collect.outcome }}" = "failure" ]; then exit 1; fi
+          python3 -m scripts.refresh_report
