@@ -2,9 +2,11 @@
 import json
 import re
 import sys
-from scripts.snapshot_codec import decode
+from scripts.snapshot_codec import decode, encode
 from decimal import Decimal
 from pathlib import Path
+from scripts.project_runtime import read_project, DEFAULT_MAX_HTML_BYTES
+from scripts.offline_snapshot import fit_snapshot
 
 from assets import MASTER
 from trades import POOLS
@@ -44,6 +46,10 @@ if "--snapshot-only" in sys.argv:
     sys.exit(0)
 page = (root / "index.html").read_text()
 payload = re.search(r'<script id="snapshot" type="application/json">(.*?)</script>', page, re.S)
-assert payload and decode(payload[1]) == snapshot
+assert payload
+limit = read_project(root).get("max_html_bytes", DEFAULT_MAX_HTML_BYTES)
+budget = limit - len(page.encode("utf-8")) + len(payload[1].encode("utf-8"))
+view, _ = fit_snapshot(snapshot, budget, encode)
+assert decode(payload[1]) == view
 assert not any(token in page for token in ("/*APP*/", "/*STYLE*/", "/*LOADER*/", "/*MARKET_CAP*/", "__PROJECT_ART__"))
 print("Snapshot and standalone page validated.")
